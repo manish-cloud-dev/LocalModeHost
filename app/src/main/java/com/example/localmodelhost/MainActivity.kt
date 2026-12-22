@@ -7,6 +7,7 @@ import android.content.ServiceConnection
 import android.net.Uri
 import android.os.Bundle
 import android.os.IBinder
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -14,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-internal class MainActivity : Activity() {
+class MainActivity : Activity() {
 
     private var modelService: ModelService.LocalBinder? = null
     private var isBound = false
@@ -27,9 +28,13 @@ internal class MainActivity : Activity() {
     private lateinit var unloadButton: Button
 
     private val serviceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            modelService = service as? ModelService.LocalBinder
-            statusView.text = "Service connected"
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            modelService = binder as? ModelService.LocalBinder
+            statusView.text = if (modelService != null) {
+                "Service connected. Choose a GGUF model to load."
+            } else {
+                "Could not connect to model service"
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -42,7 +47,7 @@ internal class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         statusView = TextView(this).apply {
-            text = "Connecting to model service…"
+            text = "Starting…"
         }
 
         loadButton = Button(this).apply {
@@ -53,7 +58,7 @@ internal class MainActivity : Activity() {
         promptInput = EditText(this).apply {
             hint = "Enter a raw prompt"
             minLines = 3
-            gravity = android.view.Gravity.TOP
+            gravity = Gravity.TOP
         }
 
         generateButton = Button(this).apply {
@@ -69,7 +74,6 @@ internal class MainActivity : Activity() {
         outputView = TextView(this).apply {
             text = "Output appears here"
             setTextIsSelectable(true)
-
         }
 
         val content = LinearLayout(this).apply {
@@ -98,8 +102,13 @@ internal class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+
         val intent = Intent(this, ModelService::class.java)
         isBound = bindService(intent, serviceConnection, BIND_AUTO_CREATE)
+
+        if (!isBound) {
+            statusView.text = "Could not bind to model service"
+        }
     }
 
     override fun onStop() {
@@ -108,15 +117,23 @@ internal class MainActivity : Activity() {
             isBound = false
             modelService = null
         }
+
         super.onStop()
     }
 
     private fun chooseModelFile() {
+        statusView.text = "Opening model picker…"
+
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        startActivityForResult(intent, REQUEST_PICK_MODEL)
+
+        try {
+            startActivityForResult(intent, REQUEST_PICK_MODEL)
+        } catch (error: Exception) {
+            statusView.text = "Could not open picker: ${error.message}"
+        }
     }
 
     @Deprecated("Uses the platform document picker result callback")
@@ -127,15 +144,27 @@ internal class MainActivity : Activity() {
     ) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode != REQUEST_PICK_MODEL || resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
-        val service = modelService ?: run {
-            statusView.text = "Service is not connected"
+        if (requestCode != REQUEST_PICK_MODEL) return
+
+        if (resultCode != RESULT_OK) {
+            statusView.text = "Model selection cancelled"
+            return
+        }
+
+        val uri: Uri = data?.data ?: run {
+            statusView.text = "Picker returned no file"
+            return
+        }
+
+        statusView.text = "File selected; starting copy…"
+
+        val service = modelService
+        if (service == null) {
+            statusView.text = "File selected, but service is not connected"
             return
         }
 
         setControlsEnabled(false)
-        statusView.text = "Copying and loading model…"
 
         service.loadModel(uri) { result ->
             result.fold(
@@ -152,7 +181,8 @@ internal class MainActivity : Activity() {
     }
 
     private fun generate() {
-        val service = modelService ?: run {
+        val service = modelService
+        if (service == null) {
             statusView.text = "Service is not connected"
             return
         }
@@ -183,7 +213,11 @@ internal class MainActivity : Activity() {
     }
 
     private fun unloadModel() {
-        val service = modelService ?: return
+        val service = modelService
+        if (service == null) {
+            statusView.text = "Service is not connected"
+            return
+        }
 
         setControlsEnabled(false)
         statusView.text = "Unloading model…"
