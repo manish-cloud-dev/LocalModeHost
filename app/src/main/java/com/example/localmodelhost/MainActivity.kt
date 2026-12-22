@@ -19,6 +19,7 @@ class MainActivity : Activity() {
 
     private var modelService: ModelService.LocalBinder? = null
     private var isBound = false
+    private var pendingModelUri: Uri? = null
 
     private lateinit var statusView: TextView
     private lateinit var promptInput: EditText
@@ -30,10 +31,18 @@ class MainActivity : Activity() {
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             modelService = binder as? ModelService.LocalBinder
-            statusView.text = if (modelService != null) {
-                "Service connected. Choose a GGUF model to load."
-            } else {
-                "Could not connect to model service"
+
+            if (modelService == null) {
+                statusView.text = "Could not connect to model service"
+                return
+            }
+
+            val pendingUri = pendingModelUri
+            if (pendingUri != null) {
+                pendingModelUri = null
+                loadModel(pendingUri)
+            } else if (statusView.text.toString() == "Starting…") {
+                statusView.text = "Service connected. Choose a GGUF model."
             }
         }
 
@@ -98,11 +107,9 @@ class MainActivity : Activity() {
         }
 
         setContentView(scrollView)
-    }
 
-    override fun onStart() {
-        super.onStart()
-
+        // Bind here rather than in onStart(), so opening the document picker
+        // does not cause an avoidable unbind/rebind cycle.
         val intent = Intent(this, ModelService::class.java)
         isBound = bindService(intent, serviceConnection, BIND_AUTO_CREATE)
 
@@ -111,14 +118,14 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onStop() {
+    override fun onDestroy() {
         if (isBound) {
             unbindService(serviceConnection)
             isBound = false
             modelService = null
         }
 
-        super.onStop()
+        super.onDestroy()
     }
 
     private fun chooseModelFile() {
@@ -151,20 +158,33 @@ class MainActivity : Activity() {
             return
         }
 
-        val uri: Uri = data?.data ?: run {
+        val uri = data?.data
+        if (uri == null) {
             statusView.text = "Picker returned no file"
             return
         }
 
         statusView.text = "File selected; starting copy…"
 
+        if (modelService == null) {
+            pendingModelUri = uri
+            statusView.text = "File selected; waiting for service…"
+            return
+        }
+
+        loadModel(uri)
+    }
+
+    private fun loadModel(uri: Uri) {
         val service = modelService
         if (service == null) {
-            statusView.text = "File selected, but service is not connected"
+            pendingModelUri = uri
+            statusView.text = "File selected; waiting for service…"
             return
         }
 
         setControlsEnabled(false)
+        statusView.text = "Copying and loading model…"
 
         service.loadModel(uri) { result ->
             result.fold(
