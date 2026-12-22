@@ -108,8 +108,6 @@ class MainActivity : Activity() {
 
         setContentView(scrollView)
 
-        // Bind here rather than in onStart(), so opening the document picker
-        // does not cause an avoidable unbind/rebind cycle.
         val intent = Intent(this, ModelService::class.java)
         isBound = bindService(intent, serviceConnection, BIND_AUTO_CREATE)
 
@@ -187,16 +185,18 @@ class MainActivity : Activity() {
         statusView.text = "Copying and loading model…"
 
         service.loadModel(uri) { result ->
-            result.fold(
-                onSuccess = {
-                    statusView.text = "Model loaded"
-                    setControlsEnabled(true)
-                },
-                onFailure = { error ->
-                    statusView.text = "Load failed: ${error.message}"
-                    setControlsEnabled(true)
-                }
-            )
+            runOnUiThread {
+                result.fold(
+                    onSuccess = {
+                        statusView.text = "Model loaded"
+                        setControlsEnabled(true)
+                    },
+                    onFailure = { error ->
+                        statusView.text = "Load failed: ${error.message ?: "Unknown error"}"
+                        setControlsEnabled(true)
+                    }
+                )
+            }
         }
     }
 
@@ -218,17 +218,20 @@ class MainActivity : Activity() {
         outputView.text = ""
 
         service.generate(prompt, 128) { result ->
-            result.fold(
-                onSuccess = { text ->
-                    outputView.text = text
-                    statusView.text = "Generation complete"
-                    setControlsEnabled(true)
-                },
-                onFailure = { error ->
-                    statusView.text = "Generation failed: ${error.message}"
-                    setControlsEnabled(true)
-                }
-            )
+            runOnUiThread {
+                result.fold(
+                    onSuccess = { text ->
+                        outputView.text = text
+                        statusView.text = "Generation complete"
+                        setControlsEnabled(true)
+                    },
+                    onFailure = { error ->
+                        statusView.text =
+                            "Generation failed: ${error.message ?: "Unknown error"}"
+                        setControlsEnabled(true)
+                    }
+                )
+            }
         }
     }
 
@@ -243,16 +246,19 @@ class MainActivity : Activity() {
         statusView.text = "Unloading model…"
 
         service.unload { result ->
-            result.fold(
-                onSuccess = {
-                    statusView.text = "Model unloaded"
-                    setControlsEnabled(true)
-                },
-                onFailure = { error ->
-                    statusView.text = "Unload failed: ${error.message}"
-                    setControlsEnabled(true)
-                }
-            )
+            runOnUiThread {
+                result.fold(
+                    onSuccess = {
+                        statusView.text = "Model unloaded"
+                        setControlsEnabled(true)
+                    },
+                    onFailure = { error ->
+                        statusView.text =
+                            "Unload failed: ${error.message ?: "Unknown error"}"
+                        setControlsEnabled(true)
+                    }
+                )
+            }
         }
     }
 
