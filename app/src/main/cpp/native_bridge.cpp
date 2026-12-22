@@ -47,7 +47,7 @@ jboolean native_load_model(JNIEnv * env, jobject, jstring model_path) {
     }
 
     llama_model_params model_params = llama_model_default_params();
-    model_params.load_mode = LLAMA_LOAD_MODE_NONE;
+    model_params.load_mode = LLAMA_LOAD_MODE_AUTO;
 
     g_model = llama_model_load_from_file(path.c_str(), model_params);
     if (g_model == nullptr) {
