@@ -68,7 +68,8 @@ internal class MainActivity : Activity() {
 
         outputView = TextView(this).apply {
             text = "Output appears here"
-            IsTextSelectable = true
+            setTextIsSelectable(true)
+
         }
 
         val content = LinearLayout(this).apply {
