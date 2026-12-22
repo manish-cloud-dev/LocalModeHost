@@ -217,7 +217,7 @@ class MainActivity : Activity() {
         statusView.text = "Generating…"
         outputView.text = ""
 
-        service.generate(prompt, 128) { result ->
+        service.generate(prompt, 32) { result ->
             runOnUiThread {
                 result.fold(
                     onSuccess = { text ->
